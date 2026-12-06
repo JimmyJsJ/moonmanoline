@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>UZDoom Launcher</title>
+<style>
+  :root {
+    --bg-0: #07060a;
+    --bg-1: #140a10;
+    --red: #ff2a2a;
+    --red-deep: #b30000;
+    --text: #f2eeee;
+    --muted: rgba(242, 238, 238, 0.62);
+    --glass: rgba(20, 20, 25, 0.65);
+    --glass-border: rgba(255, 255, 255, 0.12);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    font-family: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    color: var(--text);
+    background:
+      radial-gradient(900px 600px at 50% 8%, rgba(255, 42, 42, 0.14), transparent 60%),
+      radial-gradient(700px 500px at 85% 100%, rgba(120, 20, 60, 0.18), transparent 60%),
+      linear-gradient(160deg, var(--bg-1) 0%, var(--bg-0) 60%);
+    background-color: var(--bg-0);
+    overflow: hidden;
+  }
+
+  /* ---------- Launcher ---------- */
+  #launcher {
+    position: fixed; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    padding: 20px;
+    z-index: 10;
+    transition: opacity 0.5s ease, visibility 0.5s;
+  }
+  #launcher.hidden { opacity: 0; visibility: hidden; pointer-events: none; }
+
+  .card {
+    width: min(680px, 100%);
+    text-align: center;
+    position: relative;
+  }
+  .card h1 {
+    font-size: clamp(1.5rem, 5vw, 1.9rem);
+    font-weight: 800;
+    letter-spacing: 0.01em;
+  }
+  .card .sub { margin-top: 6px; color: var(--muted); font-size: 0.95rem; }
+
+  .view { transition: opacity 0.35s ease, transform 0.35s ease; }
+  .view.out { opacity: 0; transform: scale(0.97); pointer-events: none; position: absolute; visibility: hidden; }
+  #loadView {
+    opacity: 0; transform: scale(1.03); position: absolute; inset: 0; visibility: hidden;
+    width: min(480px, 100%); margin: 0 auto;
+    padding: 36px 32px 32px;
+    border-radius: 22px;
+    background: var(--glass);
+    -webkit-backdrop-filter: blur(16px);
+    backdrop-filter: blur(16px);
+    border: 1px solid var(--glass-border);
+    box-shadow: 0 24px 70px rgba(0, 0, 0, 0.55);
+  }
+  #loadView.in { opacity: 1; transform: none; position: relative; inset: auto; visibility: visible; }
+
+  /* Play button */
+  #playBtn {
+    margin: 0 auto 36px;
+    display: block;
+    width: min(100%, 480px);
+    padding: 44px 0;
+    font: inherit;
+    font-size: clamp(2.4rem, 8vw, 3.6rem);
+    font-weight: 900;
+    letter-spacing: 0.22em;
+    text-indent: 0.22em;
+    color: #fff;
+    cursor: pointer;
+    border: 1px solid rgba(255, 140, 140, 0.55);
+    border-radius: 16px;
+    background: linear-gradient(180deg, #ff4545 0%, #ee1515 50%, #b80000 100%);
+    box-shadow:
+      0 0 36px rgba(255, 30, 30, 0.8),
+      0 0 90px rgba(255, 30, 30, 0.5),
+      0 0 160px rgba(255, 30, 30, 0.25),
+      inset 0 1px 0 rgba(255, 255, 255, 0.35);
+    text-shadow: 0 2px 10px rgba(80, 0, 0, 0.6);
+    transition: transform 0.18s ease, box-shadow 0.18s ease, filter 0.18s ease;
+  }
+  #playBtn:hover {
+    transform: scale(1.04);
+    filter: brightness(1.1);
+    box-shadow:
+      0 0 50px rgba(255, 30, 30, 0.95),
+      0 0 120px rgba(255, 30, 30, 0.6),
+      0 0 200px rgba(255, 30, 30, 0.3),
+      inset 0 1px 0 rgba(255, 255, 255, 0.4);
+  }
+  #playBtn:active {
+    transform: scale(0.97);
+    box-shadow: 0 0 18px rgba(255, 42, 42, 0.6), inset 0 3px 10px rgba(0, 0, 0, 0.35);
+  }
+  #playBtn:focus-visible, #fsBtn:focus-visible, #retryBtn:focus-visible {
+    outline: 2px solid #fff; outline-offset: 4px;
+  }
+
+  /* Controls legend */
+  .controls {
+    display: flex; flex-wrap: wrap; gap: 8px 10px; justify-content: center;
+    padding: 12px 14px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    font-size: 0.78rem;
+    color: var(--muted);
+    opacity: 0.85;
+  }
+  .controls span { white-space: nowrap; }
+  kbd {
+    font: inherit; font-weight: 700; color: var(--text);
+    padding: 2px 8px; margin-right: 4px;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.1);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+  }
+
+  /* Loading */
+  #loadView h2 { font-size: 1.25rem; font-weight: 700; }
+  #loadStatus { margin-top: 6px; color: var(--muted); font-size: 0.9rem; min-height: 1.3em; }
+  .bar {
+    margin-top: 26px;
+    height: 16px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    overflow: hidden;
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+  }
+  #barFill {
+    height: 100%; width: 0%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, var(--red-deep), var(--red));
+    box-shadow: 0 0 16px rgba(255, 42, 42, 0.8);
+    transition: width 0.15s linear;
+  }
+  #pct { margin-top: 14px; font-size: 2rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+  #retryBtn {
+    display: none; margin: 20px auto 0; padding: 10px 24px;
+    font: inherit; font-weight: 700; color: var(--text); cursor: pointer;
+    border-radius: 12px; border: 1px solid var(--glass-border); background: rgba(255,255,255,0.08);
+  }
+  #loadView.error #pct { color: var(--red); font-size: 1.1rem; }
+  #loadView.error #retryBtn { display: block; }
+
+  /* ---------- Game ---------- */
+  #stage {
+    position: fixed; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    background: #000;
+    visibility: hidden;
+  }
+  #stage.live { visibility: visible; }
+  #canvas {
+    display: block;
+    max-width: 100%; max-height: 100%;
+    width: 100%; height: 100%;
+    object-fit: contain;
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+    outline: none;
+    cursor: crosshair;
+  }
+
+  #fsBtn {
+    position: fixed; top: 16px; right: 16px; z-index: 20;
+    width: 46px; height: 46px;
+    display: none; align-items: center; justify-content: center;
+    color: var(--text); cursor: pointer;
+    border-radius: 14px;
+    background: var(--glass);
+    -webkit-backdrop-filter: blur(16px);
+    backdrop-filter: blur(16px);
+    border: 1px solid var(--glass-border);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+    transition: transform 0.15s ease, background 0.15s ease;
+  }
+  #fsBtn.show { display: flex; }
+  #fsBtn:hover { transform: scale(1.08); background: rgba(40, 40, 48, 0.75); }
+  #fsBtn:active { transform: scale(0.94); }
+  #fsBtn svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+  @media (max-width: 420px) {
+    #loadView { padding: 28px 20px 24px; }
+    #playBtn { padding: 34px 0; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; }
+  }
+</style>
+</head>
+<body>
+
+<main id="launcher">
+  <section class="card">
+    <div id="startView" class="view">
+      <button id="playBtn" type="button">PLAY</button>
+      <div class="controls" aria-label="Controls">
+        <span><kbd>WASD</kbd>Move</span>
+        <span><kbd>Mouse</kbd>Aim/Shoot</span>
+        <span><kbd>1-7</kbd>Weapons</span>
+        <span><kbd>E</kbd>Use</span>
+      </div>
+    </div>
+
+    <div id="loadView" class="view" aria-live="polite">
+      <h2 id="loadTitle">Loading game files</h2>
+      <p id="loadStatus">Preparing…</p>
+      <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+        <div id="barFill"></div>
+      </div>
+      <div id="pct">0%</div>
+      <button id="retryBtn" type="button">Try again</button>
+    </div>
+  </section>
+</main>
+
+<div id="stage">
+  <canvas id="canvas" tabindex="0" oncontextmenu="event.preventDefault()"></canvas>
+</div>
+
+<button id="fsBtn" type="button" aria-label="Toggle fullscreen" title="Toggle fullscreen">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+</button>
+
+<script>
+(function () {
+  'use strict';
+
+  // name = path in the virtual filesystem; urls = one or more pieces on this site,
+  // joined in order. Cloudflare Pages allows 25 MiB per file, so big files are split.
+  var SOURCES = [
+    { name: 'freedoom2.wad',     urls: ['/freedoom2.wad.001', '/freedoom2.wad.002'] },
+    { name: 'test7.pk3',         urls: ['/test7.pk3'] },
+    { name: 'test7_hotfix5.pk3', urls: ['/test7_hotfix5.pk3'] }
+  ];
+  var FILES = SOURCES.map(function (f) { return f.name; });
+  var ARGS  = ['-iwad', '/freedoom2.wad', '-file', '/test7.pk3', '/test7_hotfix5.pk3', '+vid_renderer', '1'];
+
+  var $ = function (id) { return document.getElementById(id); };
+  var playBtn = $('playBtn'), startView = $('startView'), loadView = $('loadView');
+  var barFill = $('barFill'), pct = $('pct'), loadStatus = $('loadStatus'), loadTitle = $('loadTitle');
+  var retryBtn = $('retryBtn'), launcher = $('launcher'), stage = $('stage');
+  var canvas = $('canvas'), fsBtn = $('fsBtn'), bar = document.querySelector('.bar');
+
+  var booting = false;
+
+  function setProgress(p) {
+    p = Math.max(0, Math.min(100, p));
+    barFill.style.width = p + '%';
+    pct.textContent = Math.round(p) + '%';
+    bar.setAttribute('aria-valuenow', Math.round(p));
+  }
+
+  function showLoading() {
+    startView.classList.add('out');
+    loadView.classList.add('in');
+    loadView.classList.remove('error');
+  }
+
+  function fail(msg) {
+    loadView.classList.add('error');
+    loadTitle.textContent = 'Could not start';
+    loadStatus.textContent = '';
+    pct.textContent = msg;
+    booting = false;
+  }
+
+  // Fetch one file, streaming bytes so the shared progress bar moves smoothly.
+  function fetchOne(url, onBytes) {
+    var name = url.replace(/^\//, '');
+    return fetch(url).then(function (res) {
+      if (!res.ok) throw new Error(name + ' returned HTTP ' + res.status);
+      var total = parseInt(res.headers.get('Content-Length'), 10) || 0;
+      if (!res.body || !res.body.getReader) {
+        return res.arrayBuffer().then(function (buf) { onBytes(buf.byteLength, total || buf.byteLength); return buf; });
+      }
+      var reader = res.body.getReader(), chunks = [], received = 0;
+      return (function pump() {
+        return reader.read().then(function (r) {
+          if (r.done) {
+            var out = new Uint8Array(received), off = 0;
+            chunks.forEach(function (c) { out.set(c, off); off += c.length; });
+            return out.buffer;
+          }
+          chunks.push(r.value);
+          received += r.value.length;
+          onBytes(r.value.length, total);
+          return pump();
+        });
+      })();
+    });
+  }
+
+  function fetchFile(src, onBytes) {
+    var parts = [];
+    var chain = Promise.resolve();
+    src.urls.forEach(function (u) {
+      chain = chain.then(function () { return fetchOne(u, onBytes); }).then(function (b) { parts.push(b); });
+    });
+    return chain.then(function () {
+      if (parts.length === 1) return parts[0];
+      var total = parts.reduce(function (a, b) { return a + b.byteLength; }, 0);
+      var out = new Uint8Array(total), off = 0;
+      parts.forEach(function (b) { out.set(new Uint8Array(b), off); off += b.byteLength; });
+      return out.buffer;
+    });
+  }
+
+  // Sizes via HEAD so the percentage reflects all three files together.
+  function getSizes() {
+    return Promise.all(SOURCES.map(function (f) {
+      return Promise.all(f.urls.map(function (u) {
+        return fetch(u, { method: 'HEAD' })
+          .then(function (r) { return parseInt(r.headers.get('Content-Length'), 10) || 0; })
+          .catch(function () { return 0; });
+      })).then(function (a) { return a.reduce(function (x, y) { return x + y; }, 0); });
+    }));
+  }
+
+  function loadAll() {
+    return getSizes().then(function (sizes) {
+      var grand = sizes.reduce(function (a, b) { return a + b; }, 0);
+      var done = 0, buffers = [];
+      var chain = Promise.resolve();
+      FILES.forEach(function (name, i) {
+        chain = chain.then(function () {
+          loadStatus.textContent = 'Downloading ' + name + ' (' + (i + 1) + '/' + FILES.length + ')';
+          var fileDone = 0;
+          return fetchFile(SOURCES[i], function (n, total) {
+            fileDone += n; done += n;
+            if (grand) setProgress((done / grand) * 100);
+            else setProgress(((i + (total ? fileDone / total : 0)) / FILES.length) * 100);
+          }).then(function (buf) {
+            buffers.push(buf);
+            if (!grand) setProgress(((i + 1) / FILES.length) * 100);
+          });
+        });
+      });
+      return chain.then(function () { setProgress(100); return buffers; });
+    });
+  }
+
+  function bootEngine(buffers) {
+    loadTitle.textContent = 'Starting engine';
+    loadStatus.textContent = 'Loading UZDoom…';
+
+    var revealed = false;
+    function reveal() {
+      if (revealed) return;
+      revealed = true;
+      stage.classList.add('live');
+      fsBtn.classList.add('show');
+      launcher.classList.add('hidden');
+      canvas.focus();
+    }
+
+    canvas.addEventListener('webglcontextlost', function (e) { e.preventDefault(); }, false);
+
+    window.Module = {
+      canvas: canvas,
+      arguments: ARGS,
+      noInitialRun: false,
+      preRun: [function () {
+        var fs = window.Module.FS || window.FS;
+        FILES.forEach(function (name, i) {
+          fs.writeFile('/' + name, new Uint8Array(buffers[i]));
+        });
+      }],
+      postRun: [reveal],
+      setStatus: function (t) { if (t) loadStatus.textContent = t; },
+      print: function (t) { console.log(t); },
+      printErr: function (t) { console.warn(t); },
+      onAbort: function (what) { fail('Engine crashed: ' + what); }
+    };
+
+    var s = document.createElement('script');
+    s.src = 'uzdoom.js';
+    s.onerror = function () { fail('Could not load uzdoom.js'); };
+    document.body.appendChild(s);
+
+    // Fallback in case the engine never fires postRun (async main loop).
+    setTimeout(reveal, 15000);
+    var poll = setInterval(function () {
+      if (window.Module && window.Module.calledRun) { clearInterval(poll); reveal(); }
+    }, 300);
+  }
+
+  function start() {
+    if (booting) return;
+    booting = true;
+    setProgress(0);
+    loadTitle.textContent = 'Loading game files';
+    loadStatus.textContent = 'Preparing…';
+    showLoading();
+    loadAll().then(bootEngine).catch(function (err) {
+      console.error(err);
+      fail(err && err.message ? err.message : 'Download failed');
+    });
+  }
+
+  playBtn.addEventListener('click', start);
+  retryBtn.addEventListener('click', start);
+
+  // Pointer lock on canvas click
+  canvas.addEventListener('click', function () {
+    canvas.focus();
+    if (document.pointerLockElement !== canvas && canvas.requestPointerLock) {
+      var p = canvas.requestPointerLock();
+      if (p && p.catch) p.catch(function () {});
+    }
+  });
+
+  // Fullscreen toggle
+  function toggleFs() {
+    var el = document.documentElement;
+    if (document.fullscreenElement || document.webkitFullscreenElement) {
+      (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+    } else {
+      (el.requestFullscreen || el.webkitRequestFullscreen).call(el);
+    }
+  }
+  fsBtn.addEventListener('click', function (e) { e.stopPropagation(); toggleFs(); canvas.focus(); });
+})();
+</script>
+</body>
+</html>
