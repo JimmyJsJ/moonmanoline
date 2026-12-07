@@ -357,6 +357,23 @@
     }));
   }
 
+  // Cloudflare Pages caps files at 25 MiB, so uzdoom.data may be deployed as
+  // uzdoom.data.001, .002, ... Find however many parts exist.
+  function probeDataParts() {
+    var parts = [];
+    function next(n) {
+      if (n > 12) return Promise.resolve(parts);
+      var url = '/uzdoom.data.' + ('00' + n).slice(-3);
+      return fetch(url, { method: 'HEAD' }).then(function (r) {
+        var html = (r.headers.get('Content-Type') || '').indexOf('text/html') !== -1;
+        if (!r.ok || html) return parts;
+        parts.push(url);
+        return next(n + 1);
+      }, function () { return parts; });
+    }
+    return next(1);
+  }
+
   function loadAll() {
     return getSizes().then(function (sizes) {
       var grand = sizes.reduce(function (a, b) { return a + b; }, 0);
@@ -364,7 +381,7 @@
       var chain = Promise.resolve();
       SOURCES.forEach(function (src, i) {
         chain = chain.then(function () {
-          loadStatus.textContent = 'Downloading ' + src.fs.replace(/^\//, '') + ' (' + (i + 1) + '/' + SOURCES.length + ')';
+          loadStatus.textContent = 'Downloading ' + (src.fs ? src.fs.replace(/^\//, '') : 'uzdoom.data') + ' (' + (i + 1) + '/' + SOURCES.length + ')';
           var fileDone = 0;
           return fetchFile(src, function (n, total) {
             fileDone += n; done += n;
@@ -436,6 +453,22 @@
       canvas.focus();
     }
 
+    var dataIdx = -1;
+    SOURCES.forEach(function (src, i) { if (src.intercept) dataIdx = i; });
+    if (dataIdx >= 0 && buffers[dataIdx]) {
+      var dataBlob = new Blob([buffers[dataIdx]]);
+      var origFetch = window.fetch;
+      window.fetch = function (input) {
+        var u = typeof input === 'string' ? input : (input && input.url) || '';
+        if (/\/uzdoom\.data(\?|#|$)/.test(u)) {
+          trace('serving uzdoom.data from ' + SOURCES[dataIdx].urls.length + ' downloaded parts (' + dataBlob.size + ' bytes)');
+          return Promise.resolve(new Response(dataBlob, { status: 200, headers: {
+            'Content-Type': 'application/octet-stream', 'Content-Length': String(dataBlob.size) } }));
+        }
+        return origFetch.apply(this, arguments);
+      };
+    }
+
     canvas.addEventListener('webglcontextlost', function (e) { e.preventDefault(); }, false);
 
     window.Module = {
@@ -467,7 +500,7 @@
           try { fs.mkdirTree(d); } catch (e) {}
         });
         SOURCES.forEach(function (src, i) {
-          if (buffers[i]) fs.writeFile(src.fs, new Uint8Array(buffers[i]));
+          if (buffers[i] && src.fs) fs.writeFile(src.fs, new Uint8Array(buffers[i]));
         });
       }],
       postRun: [function () { trace('postRun'); reveal(); }],
@@ -505,7 +538,11 @@
     loadTitle.textContent = 'Loading game files';
     loadStatus.textContent = 'Preparing…';
     showLoading();
-    loadAll().then(bootEngine).catch(function (err) {
+    probeDataParts().then(function (parts) {
+      SOURCES = SOURCES.filter(function (x) { return !x.intercept; });
+      if (parts.length) SOURCES.push({ fs: null, intercept: true, urls: parts });
+      return loadAll();
+    }).then(bootEngine).catch(function (err) {
       console.error(err);
       fail(err && err.message ? err.message : 'Download failed');
     });
