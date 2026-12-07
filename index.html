@@ -272,6 +272,10 @@
   ];
   var ARGS  = ['-iwad', '/freedoom2.wad', '-file', '/test7.pk3', '/test7_hotfix5.pk3', '+vid_renderer', '1', '+vid_fullscreen', '0'];
 
+  // Test other renderers without redeploying: open the site as /?renderer=0
+  var rq = new URLSearchParams(location.search).get('renderer');
+  if (rq && /^[0-9]$/.test(rq)) ARGS[ARGS.indexOf('+vid_renderer') + 1] = rq;
+
   var $ = function (id) { return document.getElementById(id); };
   var playBtn = $('playBtn'), startView = $('startView'), loadView = $('loadView');
   var barFill = $('barFill'), pct = $('pct'), loadStatus = $('loadStatus'), loadTitle = $('loadTitle');
