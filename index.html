@@ -241,11 +241,11 @@
 
   // name = path in the virtual filesystem; urls = one or more pieces on this site,
   // joined in order. Cloudflare Pages allows 25 MiB per file, so big files are split.
-var SOURCES = [
-  { name: 'uzdoom.pk3', urls: ['/uzdoom.pk3'] },
-  { name: 'freedoom2.wad', urls: ['/freedoom2.wad.001', '/freedoom2.wad.002'] },
-  { name: 'test7.pk3', urls: ['/test7.pk3'] },
-  { name: 'test7_hotfix5.pk3', urls: ['/test7_hotfix5.pk3'] }
+  var SOURCES = [
+    { name: 'uzdoom.pk3', urls: ['/uzdoom.pk3'] },
+    { name: 'freedoom2.wad', urls: ['/freedoom2.wad.001', '/freedoom2.wad.002'] },
+    { name: 'test7.pk3', urls: ['/test7.pk3'] },
+    { name: 'test7_hotfix5.pk3', urls: ['/test7_hotfix5.pk3'] }
   ];
   var FILES = SOURCES.map(function (f) { return f.name; });
   var ARGS  = ['-iwad', '/freedoom2.wad', '-file', '/test7.pk3', '/test7_hotfix5.pk3', '+vid_renderer', '1'];
@@ -320,7 +320,7 @@ var SOURCES = [
     });
   }
 
-  // Sizes via HEAD so the percentage reflects all three files together.
+  // Sizes via HEAD so the percentage reflects all files together.
   function getSizes() {
     return Promise.all(SOURCES.map(function (f) {
       return Promise.all(f.urls.map(function (u) {
