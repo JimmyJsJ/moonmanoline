@@ -403,7 +403,23 @@
     window.Module = {
       canvas: canvas,
       arguments: ARGS,
-      noInitialRun: false,
+      // This build is started by the page, not automatically (the stock loader calls
+      // Module.callMain itself), so never let Emscripten auto-run main here.
+      noInitialRun: true,
+      onRuntimeInitialized: function () {
+        setTimeout(function () {
+          try {
+            console.log('[launcher] callMain', ARGS);
+            window.Module.callMain(ARGS);
+          } catch (e) {
+            if (e && e.name === 'ExitStatus') return;   // normal exit, handled by onExit
+            console.error(e);
+            showEngineError('Could not start engine: ' + (e && e.message ? e.message : e));
+            return;
+          }
+          reveal();
+        }, 0);
+      },
       preRun: [function () {
         var fs = window.Module.FS || window.FS;
         ['/soundfonts', '/fm_banks', '/home/web_user/.config/uzdoom'].forEach(function (d) {
