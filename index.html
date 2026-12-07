@@ -235,6 +235,19 @@
   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
 </button>
 
+<button id="logBtn" type="button" title="Show engine log">LOG</button>
+<pre id="logBox" hidden></pre>
+<style>
+  #logBtn { position: fixed; top: 16px; right: 72px; z-index: 20; height: 46px; padding: 0 16px; display: none;
+    font: 700 12px/1 system-ui, sans-serif; letter-spacing: .1em; color: var(--text); cursor: pointer;
+    border-radius: 14px; background: var(--glass); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+    border: 1px solid var(--glass-border); }
+  #logBtn.show { display: block; }
+  #logBox { position: fixed; inset: 72px 16px 16px 16px; z-index: 25; margin: 0; padding: 14px; overflow: auto;
+    border-radius: 14px; background: rgba(10,10,14,.92); color: #d8d8d8; border: 1px solid var(--glass-border);
+    font: 12px/1.45 ui-monospace, Consolas, monospace; white-space: pre-wrap; user-select: text; }
+  #logBox[hidden] { display: none; }
+</style>
 <script>
 (function () {
   'use strict';
@@ -370,6 +383,20 @@
     });
   }
 
+  var logLines = [];
+  function addLog(t) {
+    logLines.push(String(t));
+    if (logLines.length > 400) logLines.shift();
+    var box = document.getElementById('logBox');
+    if (!box.hidden) { box.textContent = logLines.join('\n'); box.scrollTop = box.scrollHeight; }
+  }
+  document.getElementById('logBtn').addEventListener('click', function (e) {
+    e.stopPropagation();
+    var box = document.getElementById('logBox');
+    box.hidden = !box.hidden;
+    if (!box.hidden) { box.textContent = logLines.join('\n') || '(engine has printed nothing)'; box.scrollTop = box.scrollHeight; }
+  });
+
   function showEngineError(msg) {
     var box = document.getElementById('engineErr');
     if (!box) {
@@ -381,7 +408,7 @@
       document.body.appendChild(box);
     }
     box.textContent += msg + '\n';
-    stage.classList.add('live'); launcher.classList.add('hidden');
+    stage.classList.add('live'); launcher.classList.add('hidden'); document.getElementById('logBtn').classList.add('show');
   }
 
   function bootEngine(buffers) {
@@ -394,6 +421,7 @@
       revealed = true;
       stage.classList.add('live');
       fsBtn.classList.add('show');
+      document.getElementById('logBtn').classList.add('show');
       launcher.classList.add('hidden');
       canvas.focus();
     }
@@ -431,8 +459,8 @@
       }],
       postRun: [reveal],
       setStatus: function (t) { if (t) loadStatus.textContent = t; },
-      print: function (t) { console.log(t); },
-      printErr: function (t) { console.warn(t); if (/error|cannot|failed|fatal/i.test(t)) showEngineError(t); },
+      print: function (t) { console.log(t); addLog(t); },
+      printErr: function (t) { console.warn(t); addLog(t); if (/error|cannot|failed|fatal/i.test(t)) showEngineError(t); },
       onAbort: function (what) { showEngineError('Engine crashed: ' + what); },
       onExit: function (code) { showEngineError('Engine exited (code ' + code + '). See console.'); }
     };
