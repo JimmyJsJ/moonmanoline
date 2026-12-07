@@ -485,6 +485,18 @@
       };
     }
 
+    // The engine logged "GL Version parsed = 0.000000" and then chose old GLSL ES 1.00
+    // shaders, which Chrome rejects. Give it plain, easily parsed version strings.
+    if (!/[?&]glfix=0/.test(location.search) && window.WebGL2RenderingContext) {
+      var gp = WebGL2RenderingContext.prototype.getParameter;
+      WebGL2RenderingContext.prototype.getParameter = function (pname) {
+        if (pname === 0x8B8C) return 'OpenGL ES GLSL ES 3.00';  // GL_SHADING_LANGUAGE_VERSION (passes through Emscripten unwrapped)
+        if (pname === 0x1F02) return 'Chromium';                // GL_VERSION (Emscripten adds the "OpenGL ES 3.0 (...)" prefix)
+        return gp.apply(this, arguments);
+      };
+      trace('glfix: simplified GL version strings (add ?glfix=0 to disable)');
+    }
+
     canvas.addEventListener('webglcontextlost', function (e) { e.preventDefault(); }, false);
 
     window.Module = {
@@ -520,7 +532,7 @@
         });
       }],
       postRun: [function () { trace('postRun'); reveal(); }],
-      setStatus: function (t) { if (t) { loadStatus.textContent = t; trace('status: ' + t); } },
+      setStatus: function (t) { if (t) { loadStatus.textContent = t; if (!/^Downloading data/.test(t)) trace('status: ' + t); } },
       print: function (t) { console.log(t); addLog(t); },
       printErr: function (t) { console.warn(t); addLog(t); if (/error|cannot|failed|fatal/i.test(t)) showEngineError(t); },
       onAbort: function (what) { showEngineError('Engine crashed: ' + what); },
