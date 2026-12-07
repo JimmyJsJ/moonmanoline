@@ -273,8 +273,19 @@
   var ARGS  = ['-iwad', '/freedoom2.wad', '-file', '/test7.pk3', '/test7_hotfix5.pk3', '+vid_renderer', '1', '+vid_fullscreen', '0'];
 
   // Test other renderers without redeploying: open the site as /?renderer=0
-  var rq = new URLSearchParams(location.search).get('renderer');
-  if (rq && /^[0-9]$/.test(rq)) ARGS[ARGS.indexOf('+vid_renderer') + 1] = rq;
+  //   /?renderer=default       -> do not pass +vid_renderer at all (what the stock loader does)
+  //   /?renderer=2             -> pass +vid_renderer 2
+  //   /?args=%2Bgl_es%201      -> append extra "+cvar value" pairs (URL-encoded, max 8 tokens)
+  var qs = new URLSearchParams(location.search);
+  var rq = qs.get('renderer');
+  if (rq === 'default') ARGS.splice(ARGS.indexOf('+vid_renderer'), 2);
+  else if (rq && /^[0-9]$/.test(rq)) ARGS[ARGS.indexOf('+vid_renderer') + 1] = rq;
+  var xa = qs.get('args');
+  if (xa) {
+    xa.trim().split(/\s+/).slice(0, 8).forEach(function (t) {
+      if (/^[+-]?[A-Za-z0-9_.\/-]{1,40}$/.test(t)) ARGS.push(t);
+    });
+  }
 
   var $ = function (id) { return document.getElementById(id); };
   var playBtn = $('playBtn'), startView = $('startView'), loadView = $('loadView');
