@@ -239,16 +239,25 @@
 (function () {
   'use strict';
 
-  // name = path in the virtual filesystem; urls = one or more pieces on this site,
-  // joined in order. Cloudflare Pages allows 25 MiB per file, so big files are split.
+  // fs = path in the engine's virtual filesystem; urls = one or more pieces on this
+  // site, joined in order (Cloudflare Pages allows 25 MiB per file, so big files are
+  // split). optional = skip quietly if the file isn't deployed.
   var SOURCES = [
-    { name: 'uzdoom.pk3', urls: ['/uzdoom.pk3'] },
-    { name: 'freedoom2.wad', urls: ['/freedoom2.wad.001', '/freedoom2.wad.002'] },
-    { name: 'test7.pk3', urls: ['/test7.pk3'] },
-    { name: 'test7_hotfix5.pk3', urls: ['/test7_hotfix5.pk3'] }
+    // engine core assets (game_support.pk3 provides IWADINFO; without it: "Cannot find IWAD")
+    { fs: '/uzdoom.pk3',              urls: ['/uzdoom.pk3'] },
+    { fs: '/game_support.pk3',        urls: ['/game_support.pk3'] },
+    { fs: '/brightmaps.pk3',          urls: ['/brightmaps.pk3'],          optional: true },
+    { fs: '/lights.pk3',              urls: ['/lights.pk3'],              optional: true },
+    { fs: '/game_widescreen_gfx.pk3', urls: ['/game_widescreen_gfx.pk3'], optional: true },
+    { fs: '/soundfonts/uzdoom.sf2',   urls: ['/soundfonts/uzdoom.sf2'],   optional: true },
+    { fs: '/fm_banks/GENMIDI.GS.wopl', urls: ['/fm_banks/GENMIDI.GS.wopl'], optional: true },
+    { fs: '/fm_banks/gs-by-papiezak-and-sneakernets.wopn', urls: ['/fm_banks/gs-by-papiezak-and-sneakernets.wopn'], optional: true },
+    // your game files
+    { fs: '/freedoom2.wad',     urls: ['/freedoom2.wad.001', '/freedoom2.wad.002'] },
+    { fs: '/test7.pk3',         urls: ['/test7.pk3'] },
+    { fs: '/test7_hotfix5.pk3', urls: ['/test7_hotfix5.pk3'] }
   ];
-  var FILES = SOURCES.map(function (f) { return f.name; });
-  var ARGS  = ['-iwad', '/freedoom2.wad', '-file', '/test7.pk3', '/test7_hotfix5.pk3', '+vid_renderer', '1'];
+  var ARGS  = ['-iwad', '/freedoom2.wad', '-file', '/test7.pk3', '/test7_hotfix5.pk3', '+vid_renderer', '1', '+vid_fullscreen', '0'];
 
   var $ = function (id) { return document.getElementById(id); };
   var playBtn = $('playBtn'), startView = $('startView'), loadView = $('loadView');
@@ -284,6 +293,7 @@
     var name = url.replace(/^\//, '');
     return fetch(url).then(function (res) {
       if (!res.ok) throw new Error(name + ' returned HTTP ' + res.status);
+      if ((res.headers.get('Content-Type') || '').indexOf('text/html') !== -1) throw new Error(name + ' is missing from the site');
       var total = parseInt(res.headers.get('Content-Length'), 10) || 0;
       if (!res.body || !res.body.getReader) {
         return res.arrayBuffer().then(function (buf) { onBytes(buf.byteLength, total || buf.byteLength); return buf; });
@@ -320,12 +330,15 @@
     });
   }
 
-  // Sizes via HEAD so the percentage reflects all files together.
+  // Sizes via HEAD so the percentage reflects all three files together.
   function getSizes() {
     return Promise.all(SOURCES.map(function (f) {
       return Promise.all(f.urls.map(function (u) {
         return fetch(u, { method: 'HEAD' })
-          .then(function (r) { return parseInt(r.headers.get('Content-Length'), 10) || 0; })
+          .then(function (r) {
+            if (!r.ok || (r.headers.get('Content-Type') || '').indexOf('text/html') !== -1) return 0;
+            return parseInt(r.headers.get('Content-Length'), 10) || 0;
+          })
           .catch(function () { return 0; });
       })).then(function (a) { return a.reduce(function (x, y) { return x + y; }, 0); });
     }));
@@ -336,22 +349,39 @@
       var grand = sizes.reduce(function (a, b) { return a + b; }, 0);
       var done = 0, buffers = [];
       var chain = Promise.resolve();
-      FILES.forEach(function (name, i) {
+      SOURCES.forEach(function (src, i) {
         chain = chain.then(function () {
-          loadStatus.textContent = 'Downloading ' + name + ' (' + (i + 1) + '/' + FILES.length + ')';
+          loadStatus.textContent = 'Downloading ' + src.fs.replace(/^\//, '') + ' (' + (i + 1) + '/' + SOURCES.length + ')';
           var fileDone = 0;
-          return fetchFile(SOURCES[i], function (n, total) {
+          return fetchFile(src, function (n, total) {
             fileDone += n; done += n;
             if (grand) setProgress((done / grand) * 100);
-            else setProgress(((i + (total ? fileDone / total : 0)) / FILES.length) * 100);
+            else setProgress(((i + (total ? fileDone / total : 0)) / SOURCES.length) * 100);
           }).then(function (buf) {
             buffers.push(buf);
-            if (!grand) setProgress(((i + 1) / FILES.length) * 100);
+          }, function (err) {
+            if (!src.optional) throw err;
+            console.warn('optional file skipped:', src.fs, err.message);
+            buffers.push(null);
           });
         });
       });
       return chain.then(function () { setProgress(100); return buffers; });
     });
+  }
+
+  function showEngineError(msg) {
+    var box = document.getElementById('engineErr');
+    if (!box) {
+      box = document.createElement('pre');
+      box.id = 'engineErr';
+      box.style.cssText = 'position:fixed;left:12px;right:12px;bottom:12px;z-index:30;max-height:40vh;overflow:auto;' +
+        'margin:0;padding:12px 14px;border-radius:12px;background:rgba(20,20,25,.85);color:#ff8a8a;' +
+        'border:1px solid rgba(255,255,255,.12);font:12px/1.4 ui-monospace,Consolas,monospace;white-space:pre-wrap;';
+      document.body.appendChild(box);
+    }
+    box.textContent += msg + '\n';
+    stage.classList.add('live'); launcher.classList.add('hidden');
   }
 
   function bootEngine(buffers) {
@@ -376,15 +406,19 @@
       noInitialRun: false,
       preRun: [function () {
         var fs = window.Module.FS || window.FS;
-        FILES.forEach(function (name, i) {
-          fs.writeFile('/' + name, new Uint8Array(buffers[i]));
+        ['/soundfonts', '/fm_banks', '/home/web_user/.config/uzdoom'].forEach(function (d) {
+          try { fs.mkdirTree(d); } catch (e) {}
+        });
+        SOURCES.forEach(function (src, i) {
+          if (buffers[i]) fs.writeFile(src.fs, new Uint8Array(buffers[i]));
         });
       }],
       postRun: [reveal],
       setStatus: function (t) { if (t) loadStatus.textContent = t; },
       print: function (t) { console.log(t); },
-      printErr: function (t) { console.warn(t); },
-      onAbort: function (what) { fail('Engine crashed: ' + what); }
+      printErr: function (t) { console.warn(t); if (/error|cannot|failed|fatal/i.test(t)) showEngineError(t); },
+      onAbort: function (what) { showEngineError('Engine crashed: ' + what); },
+      onExit: function (code) { showEngineError('Engine exited (code ' + code + '). See console.'); }
     };
 
     var s = document.createElement('script');
