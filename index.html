@@ -539,6 +539,7 @@
     loadStatus.textContent = 'Preparing…';
     showLoading();
     probeDataParts().then(function (parts) {
+      trace('uzdoom.data split parts found on site: ' + parts.length + (parts.length ? ' (' + parts.join(', ') + ')' : ' - none, engine will request /uzdoom.data directly'));
       SOURCES = SOURCES.filter(function (x) { return !x.intercept; });
       if (parts.length) SOURCES.push({ fs: null, intercept: true, urls: parts });
       return loadAll();
