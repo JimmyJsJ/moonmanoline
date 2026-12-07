@@ -460,11 +460,12 @@
       var origFetch = window.fetch;
       window.fetch = function (input) {
         var u = typeof input === 'string' ? input : (input && input.url) || '';
-        if (/\/uzdoom\.data(\?|#|$)/.test(u)) {
+        if (/(^|\/)uzdoom\.data(\?|#|$)/.test(u)) {
           trace('serving uzdoom.data from ' + SOURCES[dataIdx].urls.length + ' downloaded parts (' + dataBlob.size + ' bytes)');
           return Promise.resolve(new Response(dataBlob, { status: 200, headers: {
             'Content-Type': 'application/octet-stream', 'Content-Length': String(dataBlob.size) } }));
         }
+        trace('fetch passthrough: ' + u);
         return origFetch.apply(this, arguments);
       };
     }
